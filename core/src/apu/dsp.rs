@@ -175,7 +175,7 @@ impl Dsp {
                     0
                 }
             }
-            _ => todo!("Read {:04X}", address),
+            _ => 0,
         }
     }
     pub fn generate_sample(&mut self, ram: &mut [u8]) {
