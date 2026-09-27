@@ -151,9 +151,9 @@ impl Processor {
         self.set_nz(v);
         v
     }
-    fn mov(&mut self, v: u8) -> u8 {
-        self.set_nz(v);
-        v
+    fn mov(&mut self, _rhs: u8, lhs: u8) -> u8 {
+        self.set_nz(lhs);
+        lhs
     }
     // Move without setting flags
     fn mov_no_flags(&mut self, v: u8) -> u8 {
@@ -316,6 +316,14 @@ impl Processor {
                 self.psw.n = (self.$dst & 0x80) != 0;
             }};
         }
+        /// Absolute
+        macro_rules! a_abs {
+            ($op: ident) => {{
+                let addr = self.abs(bus);
+                self.a = self.$op(self.a, bus.read(addr));
+            }};
+        }
+        /// Indexed Indirect (X), (Y)
         macro_rules! ix_iy {
             ($op: ident) => {{
                 // Read next PC (basically an IO operation)
@@ -447,7 +455,7 @@ impl Processor {
             }};
         }
         match opcode {
-            ADC_A_ABS => read_a_func!(adc, abs),
+            ADC_A_ABS => a_abs!(adc),
             ADC_A_ABSX => read_a_func!(adc, absx),
             ADC_A_ABSY => read_a_func!(adc, absy),
             ADC_A_D => read_a_func!(adc, d),
@@ -476,7 +484,7 @@ impl Processor {
             AND_A_IDX => read_a_func!(and, idx),
             AND_A_D => read_a_func!(and, d),
             AND_A_DX => read_a_func!(and, dx),
-            AND_A_ABS => read_a_func!(and, abs),
+            AND_A_ABS => a_abs!(and),
             AND_A_ABSX => read_a_func!(and, absx),
             AND_A_ABSY => read_a_func!(and, absy),
             AND_D_D => read_read_write_func!(and, d, d),
@@ -532,7 +540,7 @@ impl Processor {
             CMP_A_IDX => read_func!(cmp_a, idx),
             CMP_A_D => read_func!(cmp_a, d),
             CMP_A_DX => read_func!(cmp_a, dx),
-            CMP_A_ABS => read_func!(cmp_a, abs),
+            CMP_A_ABS => a_abs!(cmp),
             CMP_A_ABSX => read_func!(cmp_a, absx),
             CMP_A_ABSY => read_func!(cmp_a, absy),
             CMP_IX_IY => ix_iy!(cmp),
@@ -633,7 +641,7 @@ impl Processor {
             EOR_A_IDX => read_a_func!(eor, idx),
             EOR_A_D => read_a_func!(eor, d),
             EOR_A_DX => read_a_func!(eor, dx),
-            EOR_A_ABS => read_a_func!(eor, abs),
+            EOR_A_ABS => a_abs!(eor),
             EOR_A_ABSX => read_a_func!(eor, absx),
             EOR_A_ABSY => read_a_func!(eor, absy),
             EOR_D_D => read_read_write_func!(eor, d, d),
@@ -690,7 +698,7 @@ impl Processor {
             MOV_A_IDX => read_reg!(a, idx),
             MOV_A_D => read_reg!(a, d),
             MOV_A_DX => read_reg!(a, dx),
-            MOV_A_ABS => read_reg!(a, abs),
+            MOV_A_ABS => a_abs!(mov),
             MOV_A_ABSX => read_reg!(a, absx),
             MOV_A_ABSY => read_reg!(a, absy),
             MOV_X_IMM => read_reg!(x, imm),
