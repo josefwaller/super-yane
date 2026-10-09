@@ -20,6 +20,7 @@ pub fn info(ui: &mut egui::Ui, console: &Console) {
                 KvNode::new("Developer ID", format!("{:?}", c.developer_id)),
                 KvNode::new("Country Code", format!("{:?}", c.country_code)),
                 KvNode::new("ROM Version", format!("{:?}", c.rom_version)),
+                KvNode::new("Frames", format!("{:?}", console.ppu().total_frames)),
                 KvNode::new(
                     "CPU clocks",
                     format!(

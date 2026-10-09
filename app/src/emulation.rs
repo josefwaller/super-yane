@@ -66,7 +66,7 @@ pub struct Emulation {
     pub ui_ctx: UiContext,
     /// All breakpoints
     pub breakpoints: Vec<Breakpoint>,
-    /// The user set keybingsins
+    /// The user set keybindings
     pub keybindings: Keybindings,
     gilrs: Gilrs,
 }

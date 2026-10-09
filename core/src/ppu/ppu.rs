@@ -340,6 +340,8 @@ pub struct Ppu {
     pub timer_mode: TimerMode,
     #[new(value = "0")]
     pub counter_latch: u8,
+    #[new(value = "0")]
+    pub total_frames: usize,
 }
 
 impl Default for Ppu {
@@ -1196,6 +1198,7 @@ impl Ppu {
                 if y == 0 && x == 0 {
                     self.vblank = false;
                     self.interlace_field = !self.interlace_field;
+                    self.total_frames += 1;
                 }
                 // Trigger VBlank
                 if y == self.vblank_scanline() && x == 0 {
