@@ -191,14 +191,17 @@ impl Processor {
     }
     /// Direct page addressing with offset
     fn d_off(&mut self, r: u8, bus: &mut impl HasAddressBus) -> usize {
-        let addr = self.pc as usize;
+        let addr = bus.read(self.pc as usize);
         self.pc = self.pc.wrapping_add(1);
-        let addr = bus.read(addr);
+        // Essentially an IO cycle
+        bus.read(self.pc as usize);
         0x100 * usize::from(self.psw.p) + addr.wrapping_add(r) as usize
     }
     /// Direct page addressing
     fn d(&mut self, bus: &mut impl HasAddressBus) -> usize {
-        self.d_off(0, bus)
+        let addr = bus.read(self.pc as usize);
+        self.pc = self.pc.wrapping_add(1);
+        0x100 * usize::from(self.psw.p) + addr as usize
     }
     /// Direct page with X offset
     fn dx(&mut self, bus: &mut impl HasAddressBus) -> usize {
@@ -222,20 +225,28 @@ impl Processor {
     }
     fn idx(&mut self, bus: &mut impl HasAddressBus) -> usize {
         let addr = self.d_off(self.x, bus);
-        self.read_u16(addr, bus) as usize
+        let a = self.read_u16(addr, bus) as usize;
+        a
     }
     fn idy(&mut self, bus: &mut impl HasAddressBus) -> usize {
         let addr = self.d(bus);
-        self.read_u16(addr, bus).wrapping_add(self.y as u16) as usize
+        let a = self.read_u16(addr, bus).wrapping_add(self.y as u16) as usize;
+        // Essentially an IO cycle
+        bus.read(self.pc as usize);
+        a
     }
     fn abs_off(&mut self, r: u8, bus: &mut impl HasAddressBus) -> usize {
         let addr = self.pc as usize;
         self.pc = self.pc.wrapping_add(2);
         let addr = self.read_u16(addr, bus).wrapping_add(r as u16);
+        // IO cycle
+        bus.read(self.pc as usize);
         addr as usize
     }
     fn abs(&mut self, bus: &mut impl HasAddressBus) -> usize {
-        self.abs_off(0, bus)
+        let addr = self.pc as usize;
+        self.pc = self.pc.wrapping_add(2);
+        self.read_u16(addr, bus) as usize
     }
     fn absx(&mut self, bus: &mut impl HasAddressBus) -> usize {
         self.abs_off(self.x, bus)
@@ -350,9 +361,10 @@ impl Processor {
             };
         }
         macro_rules! a_ix {
-            ($op: ident) => {
+            ($op: ident) => {{
+                bus.read(self.pc as usize);
                 write_to_reg!(a, ix, $op)
-            };
+            }};
         }
         macro_rules! a_imm {
             ($op: ident) => {
@@ -530,10 +542,11 @@ impl Processor {
                 // Address low high
                 let [al, ah] = self.dw(bus);
                 let l = bus.read(al);
+                bus.read(al);
                 let h = bus.read(ah);
                 self.psw.c = false;
-                self.a = self.adc(l, self.a);
-                self.y = self.adc(h, self.y);
+                self.a = self.adc(self.a, l);
+                self.y = self.adc(self.y, h);
                 self.set_nz_16le(self.a, self.y);
             }
             AND_IX_IY => ix_iy!(and),

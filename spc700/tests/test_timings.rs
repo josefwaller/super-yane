@@ -21,13 +21,16 @@ impl Mem {
 
 impl HasAddressBus for Mem {
     fn io(&mut self) {
+        log::debug!("IO");
         self.total_cycles += 1;
     }
     fn read(&mut self, address: usize) -> u8 {
+        log::debug!("Read");
         self.total_cycles += 1;
         self.ram[address % self.ram.len()]
     }
     fn write(&mut self, address: usize, value: u8) {
+        log::debug!("Write");
         self.total_cycles += 1;
         self.ram[address % self.ram.len()] = value;
     }
@@ -85,11 +88,11 @@ fn test_opcode_cycles() -> Result<(), serde_json::Error> {
                 // Skip jumps and returns
                 continue;
             }
-            // assert_eq!(
-            //     mem.total_cycles, c,
-            //     "Opcode {:02X} has incorrect cycles count {} (should be {})",
-            //     d.code, mem.total_cycles, c
-            // );
+            assert_eq!(
+                mem.total_cycles, c,
+                "Opcode {:02X} has incorrect cycles count {} (should be {})",
+                d.code, mem.total_cycles, c
+            );
         }
     }
     Ok(())
