@@ -106,7 +106,9 @@ impl Processor {
             ((self.pc as isize).wrapping_add((offset as i8) as isize) % u16::MAX as isize) as u16;
     }
     fn call(&mut self, addr: u16, bus: &mut impl HasAddressBus) {
+        bus.read(0x100 + self.sp as usize);
         self.push_to_stack_u16(self.pc, bus);
+        bus.read(0x100 + self.sp as usize);
         self.pc = addr;
     }
     fn cmp(&mut self, lhs: u8, rhs: u8) -> u8 {
@@ -295,6 +297,7 @@ impl Processor {
         }
         macro_rules! trans_reg {
             ($dst: ident, $src: ident) => {{
+                bus.read(self.pc as usize);
                 self.$dst = self.$src;
                 self.psw.z = self.$dst == 0;
                 self.psw.n = (self.$dst & 0x80) != 0;
@@ -305,6 +308,13 @@ impl Processor {
             ($reg: ident, $addr: ident, $op: ident) => {{
                 let addr = self.$addr(bus);
                 self.$reg = self.$op(self.$reg, bus.read(addr));
+            }};
+        }
+        macro_rules! write_from_reg {
+            ($reg: ident, $addr: ident, $op: ident) => {{
+                let addr = self.$addr(bus);
+                let value = bus.read(addr);
+                bus.write(addr, self.$op(value, self.$reg));
             }};
         }
         /// Macro for RMW operations (read and write to the same memory locations)
@@ -340,6 +350,20 @@ impl Processor {
                 bus.write(dest_addr, val);
             }};
         }
+        macro_rules! implied {
+            ($todo: expr) => {{
+                bus.read(self.pc as usize);
+                $todo;
+            }};
+        }
+        /// Methods that affect the A register but only take one parameter
+        macro_rules! a {
+            ($op: ident) => {{
+                // IO cycle
+                bus.read(self.pc as usize);
+                self.a = self.$op(self.a);
+            }};
+        }
         macro_rules! a_d {
             ($op: ident) => {
                 write_to_reg!(a, d, $op)
@@ -363,7 +387,9 @@ impl Processor {
         macro_rules! a_ix {
             ($op: ident) => {{
                 bus.read(self.pc as usize);
-                write_to_reg!(a, ix, $op)
+                let addr = self.ix(bus);
+                let value = bus.read(addr);
+                self.a = self.$op(self.a, value);
             }};
         }
         macro_rules! a_imm {
@@ -387,6 +413,11 @@ impl Processor {
                 write_to_reg!(x, d, $op)
             };
         }
+        macro_rules! x_dy {
+            ($op: ident) => {{
+                write_to_reg!(x, dy, $op);
+            }};
+        }
         macro_rules! x_abs {
             ($op: ident) => {
                 write_to_reg!(x, abs, $op)
@@ -401,6 +432,11 @@ impl Processor {
             ($op: ident) => {
                 write_to_reg!(y, d, $op)
             };
+        }
+        macro_rules! y_dx {
+            ($op: ident) => {{
+                write_to_reg!(y, dx, $op);
+            }};
         }
         macro_rules! y_abs {
             ($op: ident) => {
@@ -456,6 +492,85 @@ impl Processor {
                 bus.write(self.x as usize, result);
             }};
         }
+
+        macro_rules! ix_a {
+            ($op: ident) => {{
+                // IO
+                bus.read(self.pc as usize);
+                write_from_reg!(a, ix, $op)
+            }};
+        }
+        macro_rules! idy_a {
+            ($op: ident) => {{ write_from_reg!(a, idy, $op) }};
+        }
+        macro_rules! idx_a {
+            ($op: ident) => {{ write_from_reg!(a, idx, $op) }};
+        }
+        macro_rules! dx_a {
+            ($op: ident) => {
+                write_from_reg!(a, dx, $op)
+            };
+        }
+        macro_rules! dx_y {
+            ($op: ident) => {
+                write_from_reg!(y, dx, $op)
+            };
+        }
+        macro_rules! dy_x {
+            ($op: ident) => {
+                write_from_reg!(x, dy, $op)
+            };
+        }
+        macro_rules! d_a {
+            ($op: ident) => {
+                write_from_reg!(a, d, $op)
+            };
+        }
+        macro_rules! d_x {
+            ($op: ident) => {
+                write_from_reg!(x, d, $op)
+            };
+        }
+        macro_rules! d_y {
+            ($op: ident) => {
+                write_from_reg!(y, d, $op)
+            };
+        }
+        macro_rules! absx_a {
+            ($op: ident) => {
+                write_from_reg!(a, absx, $op)
+            };
+        }
+        macro_rules! absy_a {
+            ($op: ident) => {
+                write_from_reg!(a, absy, $op)
+            };
+        }
+        macro_rules! abs_a {
+            ($op: ident) => {
+                write_from_reg!(a, abs, $op)
+            };
+        }
+        macro_rules! abs_x {
+            ($op: ident) => {
+                write_from_reg!(x, abs, $op)
+            };
+        }
+        macro_rules! abs_y {
+            ($op: ident) => {
+                write_from_reg!(y, abs, $op)
+            };
+        }
+        // CUstom implementation for TSET/TCLR which read data twice
+        macro_rules! tabs {
+            ($op: ident) => {{
+                let addr = self.abs(bus);
+                let data = bus.read(addr);
+                bus.read(addr);
+                let data = self.$op(data);
+                bus.write(addr, data);
+            }};
+        }
         macro_rules! read_bit_func {
             ($flag: ident, $op: tt, $negate: expr) => {{
                 // Todo maybe: Move MB to a macro param
@@ -485,19 +600,18 @@ impl Processor {
                 self.read_and_branch_if(self.a != value, bus);
             }};
         }
-        macro_rules! set_flag {
-            ($flag: ident, $val: expr) => {{
-                self.psw.$flag = $val;
-            }};
-        }
         macro_rules! pop_reg {
-            ($r: ident) => {{
-                self.$r = self.pull_from_stack_u8(bus);
+            () => {{
+                bus.read(self.pc as usize);
+                bus.read(0x100 + self.sp as usize);
+                self.pull_from_stack_u8(bus)
             }};
         }
         macro_rules! push_reg {
-            ($r: ident) => {{
-                self.push_to_stack_u8(self.$r, bus);
+            ($r: expr) => {{
+                bus.read(self.pc as usize);
+                self.push_to_stack_u8($r, bus);
+                bus.read(0x100 + self.sp as usize);
             }};
         }
         // When the bit location is in the top 3 bits of the opcode
@@ -525,6 +639,20 @@ impl Processor {
                 self.$reg = self.inc(self.$reg);
             }};
         }
+        macro_rules! ya_d {
+            ($op: ident) => {{
+                {
+                    // Address low high
+                    let [al, ah] = self.dw(bus);
+                    let l = bus.read(al);
+                    bus.read(al);
+                    let h = bus.read(ah);
+                    self.a = self.$op(self.a, l);
+                    self.y = self.$op(self.y, h);
+                    self.set_nz_16le(self.a, self.y);
+                }
+            }};
+        }
         match opcode {
             ADC_A_ABS => a_abs!(adc),
             ADC_A_ABSX => a_absx!(adc),
@@ -539,15 +667,8 @@ impl Processor {
             ADC_D_D => d_d!(adc),
             ADC_D_IMM => d_imm!(adc),
             ADDW_YA_D => {
-                // Address low high
-                let [al, ah] = self.dw(bus);
-                let l = bus.read(al);
-                bus.read(al);
-                let h = bus.read(ah);
                 self.psw.c = false;
-                self.a = self.adc(self.a, l);
-                self.y = self.adc(self.y, h);
-                self.set_nz_16le(self.a, self.y);
+                ya_d!(adc)
             }
             AND_IX_IY => ix_iy!(and),
             AND_A_IMM => a_imm!(and),
@@ -563,9 +684,7 @@ impl Processor {
             AND_D_IMM => d_imm!(and),
             AND1_C_NMB => read_bit_func!(c, &, true),
             AND1_C_MB => read_bit_func!(c, &),
-            ASL_A => {
-                self.a = self.asl(self.a);
-            }
+            ASL_A => a!(asl),
             ASL_D => d!(asl),
             ASL_DX => dx!(asl),
             ASL_ABS => abs!(asl),
@@ -583,8 +702,11 @@ impl Processor {
             BVS_R => branch_on_flag!(v, 1),
             BRA_R => self.branch_imm(bus),
             BRK => {
+                bus.read(self.pc as usize);
                 self.push_to_stack_u16(self.pc, bus);
                 self.push_to_stack_u8(self.psw.to_byte(), bus);
+                // IO cycle
+                bus.read(self.sp as usize + 0x100);
                 self.psw.b = true;
                 self.psw.i = false;
                 self.pc = u16::from_le_bytes([bus.read(0xFFDE), bus.read(0xFFDF)]);
@@ -592,6 +714,8 @@ impl Processor {
             CALL_ABS => {
                 let addr = self.abs(bus);
                 self.call(addr as u16, bus);
+                // IO
+                bus.read(0x100 + self.sp as usize);
             }
             CBNE_DX_R => cbne!(dx),
             CBNE_D_R => cbne!(d),
@@ -600,12 +724,12 @@ impl Processor {
                 let val = val & !(0x01 << bit);
                 bus.write(addr as usize, val);
             }
-            CLRC => set_flag!(c, false),
-            CLRP => set_flag!(p, false),
-            CLRV => {
-                set_flag!(v, false);
-                set_flag!(h, false);
-            }
+            CLRC => implied!(self.psw.c = false),
+            CLRP => implied!(self.psw.p = false),
+            CLRV => implied!({
+                self.psw.v = false;
+                self.psw.h = false;
+            }),
             CMP_A_IMM => a_imm!(cmp),
             CMP_A_IX => a_ix!(cmp),
             CMP_A_IDY => a_idy!(cmp),
@@ -632,7 +756,8 @@ impl Processor {
                 self.cmp(self.a, l);
                 self.cmp(self.y, h);
             }
-            DAA_A => {
+            DAA_A => implied!({
+                bus.read(self.pc as usize);
                 if self.psw.c || self.a > 0x99 {
                     self.a = self.a.wrapping_add(0x60);
                     self.psw.c = true;
@@ -641,8 +766,9 @@ impl Processor {
                     self.a = self.a.wrapping_add(0x06);
                 }
                 self.set_nz(self.a);
-            }
-            DAS_A => {
+            }),
+            DAS_A => implied!({
+                bus.read(self.pc as usize);
                 if !self.psw.c || self.a > 0x99 {
                     self.a = self.a.wrapping_sub(0x60);
                     self.psw.c = false;
@@ -651,7 +777,7 @@ impl Processor {
                     self.a = self.a.wrapping_sub(0x06)
                 }
                 self.set_nz(self.a);
-            }
+            }),
             DBNZ_Y_R => {
                 self.y = self.y.wrapping_sub(1);
                 self.read_and_branch_if(self.y != 0, bus);
@@ -662,9 +788,9 @@ impl Processor {
                 bus.write(addr as usize, val);
                 self.read_and_branch_if(val != 0, bus);
             }
-            DEC_A => self.a = self.dec(self.a),
-            DEC_X => self.x = self.dec(self.x),
-            DEC_Y => self.y = self.dec(self.y),
+            DEC_A => a!(dec),
+            DEC_X => implied!(self.x = self.dec(self.x)),
+            DEC_Y => implied!(self.y = self.dec(self.y)),
             DEC_D => d!(dec),
             DEC_DX => dx!(dec),
             DEC_ABS => abs!(dec),
@@ -676,13 +802,16 @@ impl Processor {
                 bus.write(al, l);
                 if c {
                     h = h.wrapping_sub(1);
-                    bus.write(ah, h);
                     self.psw.z = false;
                 }
+                bus.write(ah, h);
                 self.psw.z = l == 0 && h == 0;
                 self.psw.n = (h & 0x80) != 0;
             }
-            DI => self.psw.i = false,
+            DI => implied!({
+                bus.read(self.pc as usize);
+                self.psw.i = false;
+            }),
             DIV_YA_X => {
                 self.psw.h = (self.x & 0x0F) <= (self.y & 0x0F);
                 (0..11).for_each(|_| bus.io());
@@ -705,7 +834,10 @@ impl Processor {
                 self.y = (r & 0xFF) as u8;
                 self.set_nz(self.a);
             }
-            EI => self.psw.i = true,
+            EI => implied!({
+                bus.read(self.pc as usize);
+                self.psw.i = true;
+            }),
             EOR_IX_IY => ix_iy!(eor),
             EOR_A_IMM => a_imm!(eor),
             EOR_A_IX => a_ix!(eor),
@@ -719,10 +851,11 @@ impl Processor {
             EOR_D_D => d_d!(eor),
             EOR_D_IMM => d_imm!(eor),
             EOR1_C_MB => {
-                let (bit, _addr, val) = addr_bit_func!(abs);
+                let (bit, addr, val) = addr_bit_func!(abs);
                 self.psw.c ^= ((val >> bit) & 0x01) != 0;
+                bus.read(addr);
             }
-            INC_A => inc!(a),
+            INC_A => a!(inc),
             INC_X => inc!(x),
             INC_Y => inc!(y),
             INC_D => d!(inc),
@@ -746,59 +879,72 @@ impl Processor {
             JMP_ABS => {
                 self.pc = self.abs(bus) as u16;
             }
-            LSR_A => self.a = self.lsr(self.a),
+            LSR_A => a!(lsr),
             LSR_D => d!(lsr),
             LSR_DX => dx!(lsr),
             LSR_ABS => abs!(lsr),
-            MOV_IX_A => write_reg!(a, ix),
-            MOV_IDY_A => write_reg!(a, idy),
-            MOV_IDX_A => write_reg!(a, idx),
-            MOV_DX_A => write_reg!(a, dx),
-            MOV_DX_Y => write_reg!(y, dx),
-            MOV_DY_X => write_reg!(x, dy),
-            MOV_D_A => write_reg!(a, d),
-            MOV_D_X => write_reg!(x, d),
-            MOV_D_Y => write_reg!(y, d),
-            MOV_ABSX_A => write_reg!(a, absx),
-            MOV_ABSY_A => write_reg!(a, absy),
-            MOV_ABS_A => write_reg!(a, abs),
-            MOV_ABS_X => write_reg!(x, abs),
-            MOV_ABS_Y => write_reg!(y, abs),
-            MOV_A_IMM => read_reg!(a, imm),
-            MOV_A_IX => read_reg!(a, ix),
-            MOV_A_IDY => read_reg!(a, idy),
-            MOV_A_IDX => read_reg!(a, idx),
-            MOV_A_D => read_reg!(a, d),
-            MOV_A_DX => read_reg!(a, dx),
+            MOV_IX_A => ix_a!(mov_no_flags),
+            MOV_IDY_A => idy_a!(mov_no_flags),
+            MOV_IDX_A => idx_a!(mov_no_flags),
+            MOV_DX_A => dx_a!(mov_no_flags),
+            MOV_DX_Y => dx_y!(mov_no_flags),
+            MOV_DY_X => dy_x!(mov_no_flags),
+            MOV_D_A => d_a!(mov_no_flags),
+            MOV_D_X => d_x!(mov_no_flags),
+            MOV_D_Y => d_y!(mov_no_flags),
+            MOV_ABSX_A => absx_a!(mov_no_flags),
+            MOV_ABSY_A => absy_a!(mov_no_flags),
+            MOV_ABS_A => abs_a!(mov_no_flags),
+            MOV_ABS_X => abs_x!(mov_no_flags),
+            MOV_ABS_Y => abs_y!(mov_no_flags),
+            MOV_A_IMM => a_imm!(mov),
+            MOV_A_IX => a_ix!(mov),
+            MOV_A_IDY => a_idy!(mov),
+            MOV_A_IDX => a_idx!(mov),
+            MOV_A_D => a_d!(mov),
+            MOV_A_DX => a_dx!(mov),
             MOV_A_ABS => a_abs!(mov),
             MOV_A_ABSX => a_absx!(mov),
             MOV_A_ABSY => a_absy!(mov),
-            MOV_X_IMM => read_reg!(x, imm),
-            MOV_X_D => read_reg!(x, d),
-            MOV_X_DY => read_reg!(x, dy),
-            MOV_X_ABS => read_reg!(x, abs),
-            MOV_Y_IMM => read_reg!(y, imm),
-            MOV_Y_D => read_reg!(y, d),
-            MOV_Y_DX => read_reg!(y, dx),
-            MOV_Y_ABS => read_reg!(y, abs),
+            MOV_X_IMM => x_imm!(mov),
+            MOV_X_D => x_d!(mov),
+            MOV_X_DY => x_dy!(mov),
+            MOV_X_ABS => x_abs!(mov),
+            MOV_Y_IMM => y_imm!(mov),
+            MOV_Y_D => y_d!(mov),
+            MOV_Y_DX => y_dx!(mov),
+            MOV_Y_ABS => y_abs!(mov),
             MOV_A_X => trans_reg!(a, x),
             MOV_A_Y => trans_reg!(a, y),
             MOV_SP_X => {
+                bus.read(self.pc as usize);
                 // No flags set
                 self.sp = self.x;
             }
             MOV_X_A => trans_reg!(x, a),
             MOV_X_SP => trans_reg!(x, sp),
-            MOV_A_XINC => {
-                read_reg!(a, ix);
+            MOV_A_XINC => implied!({
+                let addr = self.ix(bus);
+                let value = bus.read(addr);
+                self.a = value;
+                self.set_nz(value);
                 self.x = self.x.wrapping_add(1);
-            }
-            MOV_XINC_A => {
-                write_reg!(a, ix);
+                bus.write(addr, value);
+            }),
+            MOV_XINC_A => implied!({
+                let addr = self.ix(bus);
+                bus.read(addr);
                 self.x = self.x.wrapping_add(1);
-            }
+                bus.write(addr, self.a);
+            }),
             MOV_Y_A => trans_reg!(y, a),
-            MOV_D_D => d_d!(mov_no_flags),
+            MOV_D_D => {
+                // Custom implementation for MOV (doesn't read from DEST)
+                let src_addr = self.d(bus);
+                let val = bus.read(src_addr);
+                let dest_addr = self.d(bus);
+                bus.write(dest_addr, val);
+            }
             MOV_D_IMM => d_imm!(mov_no_flags),
             MOV1_C_MB => {
                 let (bit, _addr, val) = addr_bit_func!(abs);
@@ -808,6 +954,8 @@ impl Processor {
                 let (bit, addr, val) = addr_bit_func!(abs);
                 let mask = 1 << bit;
                 let val = if self.psw.c { val | mask } else { val & !mask };
+                // IO cycle
+                bus.read(addr as usize);
                 bus.write(addr as usize, val);
             }
             MOVW_D_YA => {
@@ -815,28 +963,33 @@ impl Processor {
                 bus.write(al, self.a);
                 bus.write(ah, self.y);
             }
-            MOVW_YA_D => {
-                let [al, ah] = self.dw(bus);
-                let low = bus.read(al);
-                let high = bus.read(ah);
-                self.a = low;
-                self.y = high;
-                self.set_nz_16le(self.a, self.y);
-            }
+            MOVW_YA_D => ya_d!(mov),
             MUL_YA => {
                 let res = self.y as u16 * self.a as u16;
                 self.a = (res & 0xFF) as u8;
                 self.y = (res >> 8) as u8;
+                // IO cycles
+                (0..8).for_each(|_| {
+                    bus.read(self.pc as usize);
+                });
                 // Only uses Y for flags (i guess)
                 self.set_nz(self.y);
             }
-            NOP => {}
+            NOP => {
+                // IO
+                bus.read(self.pc as usize);
+            }
             NOT1_MB => {
                 let (bit, addr, val) = addr_bit_func!(abs);
                 let val = val ^ (0x01 << bit);
                 bus.write(addr as usize, val);
             }
-            NOTC => self.psw.c = !self.psw.c,
+            NOTC => {
+                // IO cycles
+                bus.read(self.pc as usize);
+                bus.read(self.pc as usize);
+                self.psw.c = !self.psw.c
+            }
             OR_IX_IY => ix_iy!(or),
             OR_A_IMM => a_imm!(or),
             OR_A_IX => a_ix!(or),
@@ -850,35 +1003,45 @@ impl Processor {
             OR_D_D => d_d!(or),
             OR_D_IMM => d_imm!(or),
             OR1_C_MB => {
-                let (bit, _addr, val) = addr_bit_func!(abs);
+                let (bit, addr, val) = addr_bit_func!(abs);
                 self.psw.c |= (val & (0x01 << bit)) != 0;
+                bus.read(addr);
             }
             OR1_C_NMB => {
-                let (bit, _addr, val) = addr_bit_func!(abs);
+                let (bit, addr, val) = addr_bit_func!(abs);
                 self.psw.c |= !((val & (0x01 << bit)) != 0);
+                bus.read(addr);
             }
             PCALL => {
                 let addr = self.imm(bus);
                 self.call(0xFF00 + bus.read(addr as usize) as u16, bus);
             }
-            POP_A => pop_reg!(a),
-            POP_X => pop_reg!(x),
-            POP_Y => pop_reg!(y),
-            PUSH_A => push_reg!(a),
-            PUSH_X => push_reg!(x),
-            PUSH_Y => push_reg!(y),
-            PUSH_PSW => self.push_to_stack_u8(self.psw.to_byte(), bus),
-            POP_PSW => self.psw = ProgramStatusWord::from_byte(self.pull_from_stack_u8(bus)),
-            RET => self.pc = self.pull_from_stack_u16(bus),
+            POP_A => self.a = pop_reg!(),
+            POP_X => self.x = pop_reg!(),
+            POP_Y => self.y = pop_reg!(),
+            PUSH_A => push_reg!(self.a),
+            PUSH_X => push_reg!(self.x),
+            PUSH_Y => push_reg!(self.y),
+            PUSH_PSW => push_reg!(self.psw.to_byte()),
+            POP_PSW => self.psw = ProgramStatusWord::from_byte(pop_reg!()),
+            RET => {
+                // IO
+                bus.read(self.pc as usize);
+                bus.read(0x100 + self.sp as usize);
+                self.pc = self.pull_from_stack_u16(bus)
+            }
             RETI => {
+                // IO
+                bus.read(self.pc as usize);
+                bus.read(0x100 + self.sp as usize);
                 self.psw = ProgramStatusWord::from_byte(self.pull_from_stack_u8(bus));
                 self.pc = self.pull_from_stack_u16(bus);
             }
-            ROL_A => self.a = self.rol(self.a),
+            ROL_A => a!(rol),
             ROL_D => d!(rol),
             ROL_DX => dx!(rol),
             ROL_ABS => abs!(rol),
-            ROR_A => self.a = self.ror(self.a),
+            ROR_A => a!(ror),
             ROR_D => d!(ror),
             ROR_DX => dx!(ror),
             ROR_ABS => abs!(ror),
@@ -900,30 +1063,28 @@ impl Processor {
                 self.pc = self.pc.wrapping_sub(1);
             }
             SUBW_YA_D => {
-                // Address low high
-                let [al, ah] = self.dw(bus);
-                let l = bus.read(al);
-                let h = bus.read(ah);
                 self.psw.c = true;
-                self.a = self.sbc(self.a, l);
-                self.y = self.sbc(self.y, h);
-                self.set_nz_16le(self.a, self.y);
+                ya_d!(sbc)
             }
             opcode if opcode & 0x1F == SET1_MASK => {
                 let (bit, addr, val) = opcode_bit_func!(d);
                 let val = val | (0x01 << bit);
                 bus.write(addr as usize, val);
             }
-            SETC => self.psw.c = true,
-            SETP => self.psw.p = true,
+            SETC => implied!(self.psw.c = true),
+            SETP => implied!(self.psw.p = true),
             opcode if opcode & 0x0F == TCALL_MASK => {
+                bus.read(self.pc as usize);
                 let offset = opcode >> 4;
                 let addr = self.read_u16(0xFFDE - 2 * offset as usize, bus);
                 self.call(addr, bus);
             }
-            TCLR1_ABS => abs!(tclr),
-            TSET1_ABS => abs!(tset),
+            TCLR1_ABS => tabs!(tclr),
+            TSET1_ABS => tabs!(tset),
             XCN_A => {
+                (0..4).for_each(|_| {
+                    bus.read(self.pc as usize);
+                });
                 self.a = self.a.rotate_left(4);
                 self.set_nz(self.a);
             }

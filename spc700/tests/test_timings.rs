@@ -80,14 +80,6 @@ fn test_opcode_cycles() -> Result<(), serde_json::Error> {
             p.pc = 0;
             let mut mem = Mem::new(&[d.code]);
             p.step(&mut mem);
-            if d.code == BRK {
-                p.execute_opcode(RETI, &mut mem);
-            } else if [CALL_ABS, PCALL].contains(&d.code) || d.code & 0x0F == TCALL_MASK {
-                p.execute_opcode(RET, &mut mem);
-            } else if [JMP_ABS, JMP_IAX, RET, RETI, SLEEP, STOP].contains(&d.code) {
-                // Skip jumps and returns
-                continue;
-            }
             assert_eq!(
                 mem.total_cycles, c,
                 "Opcode {:02X} has incorrect cycles count {} (should be {})",
