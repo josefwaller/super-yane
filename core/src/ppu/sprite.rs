@@ -1,17 +1,28 @@
+use derive_new::new;
 use serde::{Deserialize, Serialize};
 
-#[derive(Default, Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(new, Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Sprite {
+    #[new(value = "0x00")]
     pub x: usize,
+    #[new(value = "0x00")]
     pub y: usize,
+    #[new(value = "0")]
     pub tile_index: usize,
     // 0 or 1, to select the nametable
+    #[new(value = "0")]
     pub name_select: usize,
+    #[new(value = "false")]
     pub flip_x: bool,
+    #[new(value = "false")]
     pub flip_y: bool,
+    #[new(value = "0")]
     pub priority: usize,
+    #[new(value = "0")]
     pub palette_index: usize,
+    #[new(value = "0")]
     pub size_select: usize,
+    #[new(value = "false")]
     pub msb_x: bool,
 }
 

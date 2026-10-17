@@ -111,7 +111,7 @@ pub struct Ppu {
     #[new(value = "false")]
     pub vblank: bool,
     /// Forced blanking flag value
-    #[new(value = "false")]
+    #[new(value = "true")]
     pub forced_blanking: bool,
     /// Brightness value
     #[new(value = "0xF")]
@@ -230,7 +230,7 @@ pub struct Ppu {
     pub oam_latch: u8,
     /// The OAM data
     #[serde(with = "BigArray")]
-    #[new(value = "[Sprite::default(); 0x80]")]
+    #[new(value = "[Sprite::new(); 0x80]")]
     pub oam_sprites: [Sprite; NUM_SPRITES],
     /// Buffer of OAM pixels for the scanline currently being rendered.
     /// Refreshed every HBlank
@@ -1517,7 +1517,7 @@ impl Ppu {
     }
     /// Returns the index of the first scanline in VBlank
     fn vblank_scanline(&self) -> usize {
-        if self.overscan { 241 } else { 225 }
+        if self.overscan { 240 } else { 225 }
     }
     /// Returns [`true`] if the PPU is currently in the VBlank period, and [`false`] otherwise.
     /// Note that this is independant of the VBlank flag, which is cleared on read.

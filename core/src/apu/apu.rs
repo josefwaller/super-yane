@@ -255,7 +255,11 @@ impl Apu {
     pub fn reset(&mut self) {
         self.core.reset();
         self.rest.expose_ipl_rom = true;
-        self.rest.timers.iter_mut().for_each(|i| i.counter = 0);
+        self.rest.timers.iter_mut().for_each(|i| {
+            i.counter = 0;
+            i.enabled = false;
+        });
+        self.rest.apu_to_cpu_reg = [0; 4];
         // Silence every voice
         self.rest.dsp.voices.iter_mut().for_each(|c| c.key_off());
     }

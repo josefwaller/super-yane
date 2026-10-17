@@ -51,6 +51,7 @@ pub fn ppu_data(ui: &mut Ui, emu: &Emulation) {
                     "OAM",
                     "",
                     &[
+                        KvNode::new("ADDR", format!("{:04X}", ppu.oam_addr)),
                         KvNode::new("Sizes", format!("{:?}", ppu.oam_sizes)),
                         KvNode::new("Name Address", format!("{:04X}", ppu.oam_name_addr)),
                         KvNode::new("Name Select", format!("{:04X}", ppu.oam_name_select)),

@@ -9,6 +9,7 @@ use crate::{
     apu::Apu,
     dma::{AddressAdjustMode as DmaAddressAdjustMode, Channel as DmaChannel},
     math::Math,
+    ppu::{DOTS_PER_SCANLINE, MASTER_CYCLES_PER_DOT},
     utils::bit,
 };
 use paste::paste;
@@ -529,7 +530,7 @@ impl Console {
             apu: Apu::default(),
             rest: ExternalArchitecture::new(Cartridge::from_data(cartridge_data)),
         };
-        c.cpu.reset(&mut c.rest);
+        c.reset();
         debug!("Initialized PC to {:X}", c.cpu.core.pc);
         c
     }

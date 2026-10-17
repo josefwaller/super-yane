@@ -102,7 +102,6 @@ impl Emulation {
     /// Handles disassembly, profiling, logging, etc
     pub fn advance(&mut self) {
         let c = &mut self.console;
-        let pc = c.pc();
         if c.apu_is_behind() {
             if self.log_apu {
                 let inst = ApuSnapshot::from(&c);
@@ -111,7 +110,7 @@ impl Emulation {
             c.step_apu();
             self.apu_dis.add_current_instruction(&c);
         } else {
-            if self.log_cpu && c.pc() != pc {
+            if self.log_cpu {
                 let inst = CpuSnapshot::from(&c);
                 log::info!("[CPU] {}", inst);
             }
