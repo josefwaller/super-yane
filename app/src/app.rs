@@ -152,13 +152,7 @@ impl eframe::App for App {
         );
         buf_write(
             "./apu.asm",
-            e.apu_dis.lines().map(|l| {
-                format!(
-                    "{} {}",
-                    l.instruction.opcode_name(),
-                    l.instruction.operands()
-                )
-            }),
+            e.apu_dis.lines().map(|l| l.instruction.to_string()),
         );
     }
 }

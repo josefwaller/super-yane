@@ -123,3 +123,13 @@ impl Instruction for ApuInstruction {
         format_address_modes(&d.addr_modes, &self.operands)
     }
 }
+impl ToString for ApuInstruction {
+    fn to_string(&self) -> String {
+        format!(
+            "PC={:06X} {} {}",
+            self.pc,
+            self.opcode_name(),
+            self.operands()
+        )
+    }
+}
