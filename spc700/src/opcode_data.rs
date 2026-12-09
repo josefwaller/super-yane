@@ -32,7 +32,7 @@ pub struct OpcodeData {
     pub addr_modes: Vec<AddressMode>,
 }
 
-pub fn format_address_modes(modes: &[AddressMode], values: &[u8]) -> String {
+pub fn format_address_modes(modes: &[AddressMode], values: &[u8], address: usize) -> String {
     let mut i = 0;
     let mut v = move || {
         let v = values[i];
@@ -61,7 +61,10 @@ pub fn format_address_modes(modes: &[AddressMode], values: &[u8]) -> String {
             AddressMode::Abs => format!("${:04X}", u16::from_le_bytes([v(), v()])),
             AddressMode::AbsX => format!("${:04X}, X", u16::from_le_bytes([v(), v()])),
             AddressMode::AbsY => format!("${:04X}, Y", u16::from_le_bytes([v(), v()])),
-            AddressMode::Rel => format!("{:+}", v() as i8),
+            AddressMode::Rel => {
+                // All relative addressing mode opcodes are 2 bytes long
+                format!("${:04X}", (address + 2) as isize + (v() as i8) as isize)
+            }
             AddressMode::Mb => "Mb".to_string(),
             AddressMode::Nmb => "Nmb".to_string(),
             AddressMode::C => "C".to_string(),

@@ -92,14 +92,14 @@ impl Engine {
                     let e = &emulation;
                     // Advance emulator
                     if !e.lock().unwrap().is_paused {
-                        e.lock().unwrap().pre_advance();
-                        let initial_master_cycles = e.lock().unwrap().console.total_master_clocks().clone();
-                        while ((e.lock().unwrap().console.total_master_clocks() - initial_master_cycles) as f64)
+                        let mut e = e.lock().unwrap();
+                        e.pre_advance();
+                        let initial_master_cycles = e.console.total_master_clocks().clone();
+                        while ((e.console.total_master_clocks() - initial_master_cycles) as f64)
                             < dt.as_micros() as f64 / 1_000_000.0 * MASTER_CLOCK_SPEED_HZ as f64
                             // Check if we're paused since we may have hit a breakpoint
-                            && !e.lock().unwrap().is_paused
+                            && !e.is_paused
                         {
-                            let mut e = e.lock().unwrap();
                             let vblank = e.console.ppu().is_in_vblank();
                             e.advance();
                             // Update canvas if we just entered vblank
@@ -109,7 +109,6 @@ impl Engine {
                         }
                         // Update audio
                         let (samples, volume) = {
-                            let mut e=e.lock().unwrap();
                             (e.console.apu_mut().sample_queue(), e.volume)
                         };
                         let (a, b) = samples.as_slices();

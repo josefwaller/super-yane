@@ -120,7 +120,7 @@ impl Instruction for ApuInstruction {
     }
     fn operands(&self) -> String {
         let d = ApuOpcodeData::from_opcode(self.opcode);
-        format_address_modes(&d.addr_modes, &self.operands)
+        format_address_modes(&d.addr_modes, &self.operands, self.pc as usize)
     }
 }
 impl ToString for ApuInstruction {

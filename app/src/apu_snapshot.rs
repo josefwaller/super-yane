@@ -32,7 +32,7 @@ impl Display for ApuSnapshot {
             format!(
                 "{} {}",
                 data.name,
-                format_address_modes(&data.addr_modes, &self.operands)
+                format_address_modes(&data.addr_modes, &self.operands, self.cpu.pc as usize)
             ),
             self.opcode,
             self.cpu,
