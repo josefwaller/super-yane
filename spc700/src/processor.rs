@@ -36,6 +36,13 @@ impl Processor {
         let high = bus.read((addr as u16).wrapping_add(1) as usize);
         u16::from_le_bytes([low, high])
     }
+    fn read_u16_wrapping(&self, addr: usize, bus: &mut impl HasAddressBus) -> u16 {
+        let low = bus.read(addr);
+        let high = bus.read(
+            ((addr % 0x100) as u8).wrapping_add(1) as usize + (addr / 0x100 * 0x100) as usize,
+        );
+        u16::from_le_bytes([low, high])
+    }
     fn push_to_stack_u8(&mut self, val: u8, bus: &mut impl HasAddressBus) {
         bus.write(self.sp as usize + 0x100, val);
         self.sp = self.sp.wrapping_sub(1);
@@ -227,12 +234,14 @@ impl Processor {
     }
     fn idx(&mut self, bus: &mut impl HasAddressBus) -> usize {
         let addr = self.d_off(self.x, bus);
-        let a = self.read_u16(addr, bus) as usize;
+        let a = self.read_u16_wrapping(addr, bus) as usize;
         a
     }
     fn idy(&mut self, bus: &mut impl HasAddressBus) -> usize {
         let addr = self.d(bus);
-        let a = self.read_u16(addr, bus).wrapping_add(self.y as u16) as usize;
+        let a = self
+            .read_u16_wrapping(addr, bus)
+            .wrapping_add(self.y as u16) as usize;
         // Essentially an IO cycle
         bus.read(self.pc as usize);
         a
