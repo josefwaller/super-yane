@@ -124,6 +124,12 @@ impl Processor {
         self.psw.c = !c;
         lhs
     }
+    fn cmpw(&mut self, lhs: u16, rhs: u16) {
+        let (r, c) = lhs.overflowing_sub(rhs);
+        self.psw.n = r & 0x8000 != 0;
+        self.psw.z = r == 0;
+        self.psw.c = !c;
+    }
     fn dec(&mut self, v: u8) -> u8 {
         let v = v.wrapping_sub(1);
         self.set_nz(v);
@@ -761,9 +767,10 @@ impl Processor {
                 let [al, ah] = self.dw(bus);
                 let l = bus.read(al);
                 let h = bus.read(ah);
-                self.psw.c = true;
-                self.cmp(self.a, l);
-                self.cmp(self.y, h);
+                self.cmpw(
+                    u16::from_le_bytes([self.a, self.y]),
+                    u16::from_le_bytes([l, h]),
+                );
             }
             DAA_A => implied!({
                 bus.read(self.pc as usize);
