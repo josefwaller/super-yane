@@ -236,7 +236,7 @@ impl Processor {
         [off + addr as usize, off + addr.wrapping_add(1) as usize]
     }
     fn ix(&mut self, _bus: &mut impl HasAddressBus) -> usize {
-        self.x as usize
+        0x100 * usize::from(self.psw.p) + self.x as usize
     }
     fn idx(&mut self, bus: &mut impl HasAddressBus) -> usize {
         let addr = self.d_off(self.x, bus);
