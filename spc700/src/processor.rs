@@ -590,8 +590,9 @@ impl Processor {
             ($flag: ident, $op: tt, $negate: expr) => {{
                 // Todo maybe: Move MB to a macro param
                 let bit = self.mb(bus);
+                let bit = if $negate { !bit } else { bit };
                 let val = (bit $op self.psw.$flag);
-                self.psw.$flag = if $negate { !val } else { val };
+                self.psw.$flag = val;
             }};
             ($flag: ident, $op: tt) => {{ read_bit_func!($flag, $op, false) }};
         }
