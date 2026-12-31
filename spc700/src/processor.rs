@@ -495,10 +495,10 @@ impl Processor {
             ($op: ident) => {{
                 // Read next PC (basically an IO operation)
                 bus.read(self.pc as usize);
-                let lhs = bus.read(self.x as usize);
-                let rhs = bus.read(self.y as usize);
+                let lhs = bus.read(0x100 * usize::from(self.psw.p) + self.x as usize);
+                let rhs = bus.read(0x100 * usize::from(self.psw.p) + self.y as usize);
                 let result = self.$op(lhs, rhs);
-                bus.write(self.x as usize, result);
+                bus.write(0x100 * usize::from(self.psw.p) + self.x as usize, result);
             }};
         }
 
