@@ -109,8 +109,8 @@ impl Processor {
         let offset = bus.read(offset_addr as usize);
         bus.io();
         bus.io();
-        self.pc =
-            ((self.pc as isize).wrapping_add((offset as i8) as isize) % u16::MAX as isize) as u16;
+        self.pc = ((self.pc as isize).wrapping_add((offset as i8) as isize)
+            % (u16::MAX as isize + 1)) as u16;
     }
     fn call(&mut self, addr: u16, bus: &mut impl HasAddressBus) {
         bus.read(0x100 + self.sp as usize);
