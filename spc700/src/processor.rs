@@ -1,10 +1,12 @@
 use std::fmt::{Debug, Display};
 
+use derivative::Derivative;
 use serde::{Deserialize, Serialize};
 
 use crate::{ProgramStatusWord, opcodes::*};
 
-#[derive(Copy, Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Copy, Clone, Debug, Serialize, Deserialize, Derivative)]
+#[derivative(PartialEq)]
 pub struct Processor {
     pub a: u8,
     pub x: u8,
@@ -12,6 +14,9 @@ pub struct Processor {
     pub sp: u8,
     pub pc: u16,
     pub psw: ProgramStatusWord,
+    /// Whether the processor has been halted (STOP or SLEEP encountered)
+    #[derivative(PartialEq = "ignore")]
+    pub is_halted: bool,
 }
 
 pub trait HasAddressBus {
@@ -283,10 +288,12 @@ impl Processor {
         (value & (0x01 << bit)) != 0
     }
     pub fn step(&mut self, bus: &mut impl HasAddressBus) {
-        // Read opcode
-        let opcode = bus.read(self.pc as usize);
-        self.pc = self.pc.wrapping_add(1);
-        self.execute_opcode(opcode, bus);
+        if !self.is_halted {
+            // Read opcode
+            let opcode = bus.read(self.pc as usize);
+            self.pc = self.pc.wrapping_add(1);
+            self.execute_opcode(opcode, bus);
+        }
     }
     pub fn execute_opcode(&mut self, opcode: u8, bus: &mut impl HasAddressBus) {
         // Utility macro to create the YA register from the Y and A registers
@@ -1075,9 +1082,7 @@ impl Processor {
             SBC_D_D => d_d!(sbc),
             SBC_D_IMM => d_imm!(sbc),
             SLEEP | STOP => {
-                // Just jump back to the same instruction
-                bus.io();
-                self.pc = self.pc.wrapping_sub(1);
+                self.is_halted = true;
             }
             SUBW_YA_D => {
                 self.psw.c = true;
@@ -1110,7 +1115,8 @@ impl Processor {
     }
     pub fn reset(&mut self) {
         self.pc = 0xFFC0;
-        self.psw = ProgramStatusWord::default()
+        self.psw = ProgramStatusWord::default();
+        self.is_halted = false;
     }
 }
 
@@ -1123,6 +1129,7 @@ impl Default for Processor {
             sp: 0,
             pc: 0xFFC0,
             psw: ProgramStatusWord::default(),
+            is_halted: false,
         }
     }
 }

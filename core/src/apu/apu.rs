@@ -223,9 +223,14 @@ impl Apu {
     }
     /// Takes the CPU to APU side registers and returns the values written to the APU to CPU registers
     pub fn step(&mut self, cpu_reg: &mut [u8; 4]) -> [u8; 4] {
-        self.rest.cpu_to_apu_reg = cpu_reg.clone();
-        self.core.step(&mut self.rest);
-        *cpu_reg = self.rest.cpu_to_apu_reg;
+        // Still advance if the core is halted
+        if self.core.is_halted {
+            self.rest.advance_cr_clocks(CR_CLOCK_PER_CPU_CYCLE);
+        } else {
+            self.rest.cpu_to_apu_reg = cpu_reg.clone();
+            self.core.step(&mut self.rest);
+            *cpu_reg = self.rest.cpu_to_apu_reg;
+        }
         self.rest.apu_to_cpu_reg
     }
     /// Reads from ram, and thus doesn't require a mutable reference

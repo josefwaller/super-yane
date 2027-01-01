@@ -29,6 +29,7 @@ impl From<ProcessorState> for Processor {
             sp: value.sp,
             pc: value.pc,
             psw: ProgramStatusWord::from_byte(value.psw),
+            is_halted: false,
         }
     }
 }
@@ -64,6 +65,9 @@ fn test_opcodes() -> Result<(), Box<dyn std::error::Error>> {
     println!("{:?}", path);
     for file in std::fs::read_dir(path)? {
         let file_path = file?.path();
+        if !file_path.extension().is_some_and(|e| e == "json") {
+            continue;
+        }
         println!("{:?}", file_path);
         let datas: Vec<TestData> =
             serde_json::from_str(std::fs::read_to_string(file_path)?.as_str())?;

@@ -6,6 +6,7 @@ description = "An emulation library of the SPC700 library"
 license = "MIT"
 
 [dependencies]
+derivative = "2.2.0"
 log = { workspace = true }
 serde = { version = "1.0.228", features = ["derive"] }
 
